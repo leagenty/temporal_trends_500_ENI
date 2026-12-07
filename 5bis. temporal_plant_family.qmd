@@ -17,14 +17,6 @@ library(glmmTMB)
 library(car)
 library(performance)
 
-overdisp_fun <- function(model) {
-  rdf <- df.residual(model)
-  rp <- residuals(model, type = "pearson")
-  Pearson.chisq <- sum(rp^2)
-  prat <- Pearson.chisq / rdf
-  pval <- pchisq(Pearson.chisq, df = rdf, lower.tail = FALSE)
-  c(chisq = Pearson.chisq, ratio = prat, rdf = rdf, p = pval)
-}
 
 crop <- read.csv(file="5.temporal_plant_family/input/region_and_crop_type.csv",sep=";")%>% 
   mutate(id_parcelle=as.factor(id_parcelle)) %>% 
@@ -33,8 +25,7 @@ crop <- read.csv(file="5.temporal_plant_family/input/region_and_crop_type.csv",s
 plants_tot <- read.csv(file="5.temporal_plant_family/input/dataset_plant_families.csv") %>% 
   select(-X) %>% 
   mutate(id_parcelle=as.factor(id_parcelle)) %>% 
-  left_join(crop) 
-
+  left_join(crop)
 
 
 plots_plus_sept <- plants_tot %>% 
@@ -50,25 +41,28 @@ plants_year <- plants_tot %>%
   filter(id_parcelle %in% plots_plus_sept$id_parcelle)
 #write.csv(plants_year,file="5.temporal_plant_family/output/plants_year.csv")
 
-plants_means <- plants_year %>%
-  group_by(year) %>%
-  summarise(across(where(is.numeric) & !id_parcelle,
-                   ~ mean(.x, na.rm = TRUE)))
-#write.csv(plants_means,file="5.temporal_plant_family/output/plants_means.csv")
-plot(plants_means$year,plants_means$Poaceae)
+overdisp_fun <- function(model) {
+  rdf <- df.residual(model)
+  rp <- residuals(model, type = "pearson")
+  Pearson.chisq <- sum(rp^2)
+  prat <- Pearson.chisq / rdf
+  pval <- pchisq(Pearson.chisq, df = rdf, lower.tail = FALSE)
+  c(chisq = Pearson.chisq, ratio = prat, rdf = rdf, p = pval)
+}
 ```
 
 # 2. Dynamic of abundance of each family
 
 ```{r}
-plants_year2 <- plants_year
-plants_year$year <- plants_year$year - mean(plants_year$year)
+
+plants_year$annee_c <- plants_year$year - mean(plants_year$year) #centrer annee
+plants_year$annee_f <- factor(plants_year$year) #annee as factor
 ```
 
 ## 2.1. Poaceae
 
 ```{r}
-mod <- glmmTMB(Poaceae ~ year + (1| id_parcelle) ,  data=plants_year,family=nbinom1)
+mod <- glmmTMB(Poaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
 
 sim_res <- simulateResiduals(mod, n = 1000)
@@ -76,21 +70,17 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Poaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Poaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year, ziformula = ~1)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
 AIC(mod,mod2) # zero inflated model better
-overdisp_fun(mod2)
 
 summary(mod2)
-summary(mod)
 Anova(mod2)
 r2(mod2)
-r2(mod)
 ```
-
-0.008 \*\*\*
+0.007 trend
 
 ```{r}
 ggplot(plants_year, aes(x = factor(year), y = Poaceae)) +
@@ -104,23 +94,19 @@ ggplot(plants_year, aes(x = factor(year), y = Poaceae)) +
   theme(
     legend.position = "none"
   )
-
-
-
-  
 ```
 
 ## 2.2. Asteraceae
 
 ```{r}
-mod <- glmmTMB(Asteraceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1)
+mod <- glmmTMB(Asteraceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Asteraceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Asteraceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year, ziformula = ~1)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -128,9 +114,7 @@ AIC(mod,mod2) # zero inflated model better
 overdisp_fun(mod2)
 
 summary(mod2)
-Anova(mod2)
 ```
-
 ns
 
 ```{r}
@@ -146,31 +130,23 @@ ggplot(plants_year2, aes(x = factor(year), y = Asteraceae)) +
     legend.position = "none"
   )
 ```
-
 ## 2.3. Fabaceae
 
 ```{r}
-mod <- glmmTMB(Fabaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1)
+mod <- glmmTMB(Fabaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Fabaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Fabaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year, ziformula = ~1) #ne converge pas
 
-sim_res_zi <- simulateResiduals(mod2)
-testZeroInflation(sim_res_zi)
-AIC(mod,mod2) # zero inflated model better
+overdisp_fun(mod)
 
-overdisp_fun(mod2)
-
-summary(mod2)
-Anova(mod2)
-r2(mod2)
+summary(mod)
 ```
-
--0.01 \*
+ns
 
 ```{r}
 ggplot(plants_year2, aes(x = factor(year), y = Fabaceae)) +
@@ -193,27 +169,27 @@ ggplot(plants_year2, aes(x = factor(year), y = Fabaceae)) +
 ## 2.4. Plantaginaceae
 
 ```{r}
-modn <- glmmTMB(Plantaginaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1)
+modn <- glmmTMB(Plantaginaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Plantaginaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Plantaginaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year, ziformula = ~1)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
+overdisp_fun(mod2)
 AIC(mod,mod2) # zero inflated model better
 
-overdisp_fun(mod2)
 
 summary(mod2)
 Anova(mod2)
 r2(mod2)
 ```
 
--0.01 \*\*
+-0.02 *
 
 ```{r}
 ggplot(plants_year2, aes(x = factor(year), y = Plantaginaceae)) +
@@ -228,23 +204,19 @@ ggplot(plants_year2, aes(x = factor(year), y = Plantaginaceae)) +
     legend.position = "none"
   )
 
-
-
 ```
 
 ## 2.5. Convolvulaceae
 
 ```{r}
-mod <- glmmTMB(Convolvulaceae ~ year +  (1| id_parcelle), data=plants_year,family=nbinom1)
+mod <- glmmTMB(Convolvulaceae ~  annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
-
-summary(mod)
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Convolvulaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Convolvulaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year, ziformula = ~1)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -252,11 +224,8 @@ AIC(mod,mod2) # zero inflated model better
 overdisp_fun(mod2)
 
 summary(mod2)
-Anova(mod2)
-r2(mod)
 ```
-
--0.009 \*\*\*
+ns
 
 ```{r}
 ggplot(plants_year2, aes(x = factor(year), y = Convolvulaceae)) +
@@ -276,7 +245,7 @@ ggplot(plants_year2, aes(x = factor(year), y = Convolvulaceae)) +
 ## 2.6. Rosaceae
 
 ```{r}
-mod <- glmmTMB(Rosaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1)
+mod <- glmmTMB(Rosaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
 
 sim_res <- simulateResiduals(mod, n = 1000)
@@ -284,20 +253,14 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Rosaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Rosaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year, ziformula = ~1) #ne converge pas
 
-sim_res_zi <- simulateResiduals(mod2)
-testZeroInflation(sim_res_zi)
-AIC(mod,mod2) # zero inflated model better
 
-overdisp_fun(mod2)
-
-summary(mod2)
-Anova(mod2)
-r2(mod2)
+summary(mod)
+Anova(mod)
+r2(mod)
 ```
-
-0.02 \*\*\*
+0.04 ***
 
 ```{r}
 ggplot(plants_year2, aes(x = factor(year), y = Rosaceae)) +
@@ -319,7 +282,7 @@ ggplot(plants_year2, aes(x = factor(year), y = Rosaceae)) +
 ## 2.7. Geraniaceae
 
 ```{r}
-mod <- glmmTMB(Geraniaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1)
+mod <- glmmTMB(Geraniaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
 
 sim_res <- simulateResiduals(mod, n = 1000)
@@ -327,19 +290,20 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Geraniaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Geraniaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year, ziformula = ~1)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
-AIC(mod,mod2) # zero inflated model better
 overdisp_fun(mod2)
+AIC(mod,mod2) # zero inflated model better
+
 
 summary(mod2)
 Anova(mod2)
 r2(mod)
 ```
+0.05 ***
 
-0.03 \*\*\*
 
 ```{r}
 ggplot(plants_year2, aes(x = factor(year), y = Geraniaceae)) +
@@ -357,30 +321,34 @@ ggplot(plants_year2, aes(x = factor(year), y = Geraniaceae)) +
 
 ```
 
-## 2.8. Apiaceae
+## 2.8. ICI 07/12 Apiaceae
 
+
+mod2 <- glmmTMB(Apiaceae ~ annee_c + (1|  id_parcelle) + (0 + annee_c|id_parcelle), family = nbinom1, data = plants_year)
+si converge pas remplacer par ça
 ```{r}
-mod <- glmmTMB(Apiaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1)
+mod <- glmmTMB(Apiaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
+AIC(mod,mod2)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Apiaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Apiaceae ~ Apiaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year,ziformula = ~1)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
-AIC(mod,mod2) # zero inflated model better
-
+testDispersion(sim_res_zi)
 overdisp_fun(mod2)
+AIC(mod,mod2) # zero inflated model better
 
 summary(mod2)
 Anova(mod2)
+r2(mod2)
 ```
-
-ns
+0.02 *
 
 ```{r}
 ggplot(plants_year2, aes(x = factor(year), y = Apiaceae)) +
@@ -399,7 +367,7 @@ ggplot(plants_year2, aes(x = factor(year), y = Apiaceae)) +
 ## 2.9. Polygonaceae
 
 ```{r}
-mod <- glmmTMB(Polygonaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1)
+mod <- glmmTMB(Polygonaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
 
 sim_res <- simulateResiduals(mod, n = 1000)
@@ -407,7 +375,7 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Polygonaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Polygonaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year, ziformula = ~1)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -439,7 +407,7 @@ ggplot(plants_year2, aes(x = factor(year), y = Polygonaceae)) +
 ## 2.10. Rubiaceae
 
 ```{r}
-mod <- glmmTMB(Rubiaceae  ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1)
+mod <- glmmTMB(Rubiaceae  ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
 
 sim_res <- simulateResiduals(mod, n = 1000)
@@ -447,7 +415,7 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # too much zero
 
-mod2 <- glmmTMB(Rubiaceae ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1, ziformula = ~1)
+mod2 <- glmmTMB(Rubiaceae ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year, ziformula = ~1)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -510,7 +478,7 @@ ggplot(plants_year2, aes(x = factor(year), y = richness)) +
 ## 2.12. Abundance
 
 ```{r}
-mod <- glmmTMB(abundance  ~ year + (1| id_parcelle) , data=plants_year,family=nbinom1)
+mod <- glmmTMB(abundance  ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom1, data = plants_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -524,6 +492,7 @@ r2(mod)
 0.004 \*\*
 
 ## 2.13. Graph des moyennes
+
 ```{r}
 ggplot(plants_year, aes(year, Poaceae)) +
   stat_summary(fun.data = mean_cl_boot, geom = "ribbon", aes(group = 1),
@@ -646,8 +615,6 @@ ggplot(plants_year, aes(year, abundance)) +
 theme(axis.title = element_text(size = 18),
       axis.text  = element_text(size = 15))
 ```
-
-
 
 # 3. Per crop type
 

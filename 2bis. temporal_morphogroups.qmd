@@ -6,10 +6,6 @@ editor_options:
   chunk_output_type: console
 ---
 
--test des zéro inutile si ça regarde que les zéro prédits : si plus de 50% de sites avec ab supérieure à zéro. Quand est-ce que les zéro posent problème ? Estimer manuellement les cas où il y a des soucis de 0
-
--vérifier le nombre de passages par an pour les coléo et diviser par le nombre de passages, histogramme du nombre de passages pour voir si souci récurrent sur ça ou pas
-
 # 1. Packages
 
 ```{r}
@@ -20,6 +16,7 @@ library(DHARMa)
 library(glmmTMB)
 library(car)
 library(lattice)
+library(emmeans)
 library(performance)  
 select <- dplyr::select
 ```
@@ -29,7 +26,7 @@ select <- dplyr::select
 ## 2.1. Open dataset
 
 ```{r}
-coleo_tot <- read.csv("2.temporal_morphogroups/input/coleo_year.csv") %>% 
+coleo_tot <- read.csv("2.temporal_morphogroups/input/coleo_year.csv") %>%
   mutate(id_parcelle=as.character(id_parcelle))
 
 plots_plus_sept <- coleo_tot %>% 
@@ -44,7 +41,7 @@ plots_plus_sept <- coleo_tot %>%
 coleo_year <- coleo_tot %>% 
   filter(id_parcelle %in% plots_plus_sept$id_parcelle) 
 
-write.csv(coleo_year,"2.temporal_morphogroups/output/coleo_year.csv")
+#write.csv(coleo_year,"2.temporal_morphogroups/output/coleo_year.csv")
 
 crop <- read_delim("2.temporal_morphogroups/input/region_and_crop_type.csv") %>%
   mutate(crop=TypeCulture,
@@ -59,320 +56,172 @@ overdisp_fun <- function(model) {
   pval <- pchisq(Pearson.chisq, df = rdf, lower.tail = FALSE)
   c(chisq = Pearson.chisq, ratio = prat, rdf = rdf, p = pval)
 }
-
 ```
 
-## 2.2. Stats descriptives
-
-Abondance totale, moyenne par sample et prevalence par morphogroupe
-
-```{r}
-coleo_long <- coleo_year %>% 
-  rename("Seed_beetles" = "Bruches",
-       "Jewel_beetles" = "Buprestes",
-       "Soldier_beetles" = "Cantharides",
-       "Ground_beetles" = "Carabiques",
-       "Weevils" = "Charançons",
-       "Leaf_beetles" = "Chrysomèles", 
-       "Ladybugs" = "Coccinelles",
-       "Sap_beetles" = "Divers..Petits.coléoptères.avec.antennes.en.massues",
-       "Click_beetles" = "Elatéridés",
-       "Longhorn_beetles" = "Longicornes",
-       "Soft_wing_flower_beetles" = "Malachites",
-       "Tumbling_flower_beetles" = "Mordelles",
-       "False_blister_beetles" = "Oedémérides",
-       "Rove_beetles" = "Staphylins",
-       "year"="annee") %>% 
-  select(year,id_parcelle,Seed_beetles, Jewel_beetles, Soldier_beetles, Ground_beetles, Weevils, Leaf_beetles, Ladybugs, Sap_beetles, Click_beetles, Longhorn_beetles, Soft_wing_flower_beetles, Tumbling_flower_beetles, False_blister_beetles, Rove_beetles,mostly_pest,flovis,predat) %>% pivot_longer(3:19,names_to="morphog",values_to="ab")
-
-coleo_recap <- coleo_long %>% 
-  mutate(occ=ifelse(ab==0,0,1)) %>% 
-   group_by(morphog) %>% 
-  mutate(ab_morphog=sum(ab),
-         mean_ab_morphog = mean(ab),
-         occ_prev=sum(occ),
-         sum=n(),
-         prev=occ_prev/sum
-         ) %>% 
-  ungroup() %>% 
-  select(-year,-id_parcelle,-ab,-occ,-occ_prev,-sum) %>% 
-  distinct()
-```
-
-Histogramme de l'abondance de chaque morphogroupe
-
-```{r}
-coleo_hist <-  coleo_year %>% 
-  rename("Seed_beetles" = "Bruches",
-       "Jewel_beetles" = "Buprestes",
-       "Soldier_beetles" = "Cantharides",
-       "Ground_beetles" = "Carabiques",
-       "Weevils" = "Charançons",
-       "Leaf_beetles" = "Chrysomèles", 
-       "Ladybugs" = "Coccinelles",
-       "Sap_beetles" = "Divers..Petits.coléoptères.avec.antennes.en.massues",
-       "Click_beetles" = "Elatéridés",
-       "Longhorn_beetles" = "Longicornes",
-       "Soft_wing_flower_beetles" = "Malachites",
-       "Tumbling_flower_beetles" = "Mordelles",
-       "False_blister_beetles" = "Oedémérides",
-       "Rove_beetles" = "Staphylins",
-       "year"="annee") 
-
-ggplot(coleo_hist, aes(x = Jewel_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 10)) +
-  labs(
-    x = "Jewell beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Longhorn_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 15)) +
-  labs(
-    x = "Longhorn beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Tumbling_flower_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 15)) +
-  labs(
-    x = "Tumbling flower beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Ground_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 15)) +
-  labs(
-    x = "Ground beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Rove_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 20)) +
-  labs(
-    x = "Rove beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Click_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 40)) +
-  labs(
-    x = "Click_beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = False_blister_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 50)) +
-  labs(
-    x = "False blister beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Seed_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 50)) +
-  labs(
-    x = "Seed beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Soft_wing_flower_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 40)) +
-  labs(
-    x = "Soft wing flower_beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Soldier_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 50)) +
-  labs(
-    x = "Soldier beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Ladybugs)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 150)) +
-  labs(
-    x = "Ladybugs abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Sap_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 100)) +
-  labs(
-    x = "Sap beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Weevils)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 200)) +
-  labs(
-    x = "Weevil abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = Leaf_beetles)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 350)) +
-  labs(
-    x = "Leaf beetles abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-
-ggplot(coleo_hist, aes(x = mostly_pest)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 400)) +
-  labs(
-    x = "Pest abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = flovis)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 400)) +
-  labs(
-    x = "Flower visitors abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = predat)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 100)) +
-  labs(
-    x = "Predator abundance",
-    y = "n"
-  ) +
-  theme_classic()
-
-ggplot(coleo_hist, aes(x = ab_tot)) +
-  geom_histogram(binwidth = 1, boundary = -0.5) +
-  coord_cartesian(xlim = c(0, 450)) +
-  labs(
-    x = "Total abundance per sample",
-    y = "n"
-  ) +
-  theme_classic()
-```
-
-Quelle repartition des zéros par morphogroupe ?
-
-```{r}
-coleo_z <- coleo_long %>% 
-  group_by(morphog) %>% 
-  mutate(nb_z = sum(ab == 0, na.rm = TRUE),
-         nb_occ = sum(ab >0,na.rm= T),
-         sum=n(),
-         sites_z = nb_z/sum) %>% 
-  select(morphog,sites_z) %>% 
-  distinct()
-```
 
 # 3. Ab morphogroups
 
+
+
 ```{r}
-coleo_year$annee <- coleo_year$annee - mean(coleo_year$annee)
+
+coleo_year$annee_c <- coleo_year$annee - mean(coleo_year$annee) #centrer annee
+coleo_year$annee_f <- factor(coleo_year$annee) #annee as factor
+
+
+m0 <- glmmTMB(Bruches ~ annee_c + (1 | id_parcelle),
+              family = nbinom2, data = coleo_year)
+m1 <- glmmTMB(Bruches ~ annee_c + (1 | id_parcelle) + (0 + annee_c | id_parcelle),
+              family = nbinom2, data = coleo_year)   # pente aléatoire
+m2 <- glmmTMB(Bruches ~ annee_f + (1 | id_parcelle),
+              family = nbinom2, data = coleo_year)   # année libre
+
+
+m3 <- glmmTMB(Bruches ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f),
+               family = nbinom2, data = coleo_year) # variante avec corrélation intercept-pente par parcelle
+
+AIC(m0, m1, m2, m3)
+summary(m3)
 ```
+
+Justifications : 
+Les effets fixes : ce qui est vrai « en moyenne »
+
+annee_c : c'est la tendance moyenne sur toutes les parcelles. Elle répond à : « en moyenne, le nombre de bruches augmente-t-il ou diminue-t-il d'une année à l'autre ? » C'est le seul paramètre qui teste réellement votre question. L'année est « centrée » (0 = année du milieu), pour que l'intercept ait un sens.
+
+L'intercept (ajouté automatiquement) : c'est le niveau moyen de bruches pour une parcelle typique, au milieu de la période. Il ne teste rien d'intéressant ici, il sert de point de départ.
+
+Les effets aléatoires : ce qui varie d'un groupe à l'autre
+
+(1 | id_parcelle), la partie « intercept » de (1 + annee_c | id_parcelle) : chaque parcelle a son propre niveau de base. Certaines sont riches en bruches, d'autres pauvres. Le modèle mesure à quel point elles diffèrent (c'est le σ de 1,49 que vous avez vu).
+
+annee_c | id_parcelle, la partie « pente » : chaque parcelle a sa propre tendance. Certaines augmentent, d'autres diminuent. Le modèle mesure à quel point les tendances diffèrent d'une parcelle à l'autre (σ de 0,18). C'est ce qui évite de prendre une tendance moyenne pour une vérité valable partout.
+
+Le + entre les deux, avec la corrélation (0,30) : le modèle regarde aussi si le niveau de base et la tendance vont ensemble. Ici, les parcelles riches ont plutôt des tendances un peu plus positives.
+
+(1 | annee_f) : chaque année a son propre effet commun à toutes les parcelles. Il y a des « bonnes » et des « mauvaises » années pour tout le monde (météo, pullulation...). Le modèle mesure l'ampleur de ces écarts (σ de 0,32). C'est cet élément qui a fait disparaître la fausse tendance : sans lui, le modèle croyait avoir 5 000 informations indépendantes sur la tendance, alors qu'il n'y a en réalité que 12 années.
+
+
+
+--> Le modèle demande : « une fois qu'on a tenu compte du fait que les parcelles sont différentes, qu'elles n'évoluent pas toutes de la même façon, et que certaines années sont bonnes ou mauvaises pour tout le monde, reste-t-il une tendance moyenne au fil du temps ? »
+
+La seule vraie question posée est celle de annee_c. Tout le reste est là pour que la réponse à cette question soit honnête.
 
 ## 3.1. Bruches
 
 ```{r}
-mod <- glmmTMB(Bruches ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Bruches ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
-testZeroInflation(sim_res) # 56% sites avec zéro
+testZeroInflation(sim_res)
 
 summary(mod)
 Anova(mod)
-r2(mod)
 ```
+ns
 
-effet pos annee 0.03 \*\*\* disp annee 0.047 \*\*\*
+Les données utilisées
+
+5 052 observations, 450 parcelles, 12 années : le modèle repose sur 5 052 comptages de bruches, répartis sur 450 parcelles suivies pendant 12 ans au total. Pour la tendance, ce sont surtout les 12 années qui comptent, pas les 5 052 lignes.
+
+Les effets fixes : ce qui est vrai « en moyenne »
+
+annee_c = 0,016 (erreur 0,030, p = 0,60) : c'est la tendance moyenne. Traduit en pourcentage, cela donne environ +1,6 % par an. Mais l'incertitude (0,030) est presque deux fois plus grande que l'effet lui-même. La p-value de 0,60 dit qu'un résultat comme celui-ci arriverait très souvent par hasard, même sans aucune tendance réelle. Conclusion : aucune tendance détectable.
+
+Intercept = 0,081 (p = 0,50) : c'est le niveau de base, soit environ 1,1 bruche pour une parcelle typique, une année moyenne. La p-value ne sert à rien ici : elle teste si ce niveau est différent de 1 bruche, ce qui n'a aucun intérêt.
+
+Les effets aléatoires : à quel point les groupes diffèrent
+
+Parcelle, (Intercept) : écart-type 1,49 : les parcelles ont des niveaux de base très différents. Une parcelle « riche » a environ 4 fois plus de bruches qu'une parcelle typique, et une parcelle « pauvre » environ 4 fois moins. Les plus extrêmes peuvent s'écarter d'un facteur 20 dans les deux sens.
+
+Parcelle, annee_c : écart-type 0,18 : les parcelles n'évoluent pas toutes pareil. Autour de la moyenne de +1,6 %/an, la plupart des parcelles se situent entre environ −28 % et +44 % par an. C'est dix fois plus que la tendance moyenne : certaines parcelles augmentent beaucoup, d'autres déclinent beaucoup, et en moyenne cela s'annule.
+
+Corr = 0,30 : les parcelles riches en bruches ont tendance à avoir des pentes un peu plus positives. C'est un lien modéré, à ne pas surinterpréter.
+
+Année, (Intercept) : écart-type 0,32 : certaines années sont bonnes ou mauvaises pour toutes les parcelles à la fois. Une année typique s'écarte d'environ ±37 % du niveau moyen. C'est la variation que vous voyez sur votre graphique : elle est bien plus forte que la tendance de +1,6 %/an.
+
+La colonne Variance : c'est simplement l'écart-type au carré. Les deux colonnes disent la même chose, l'écart-type est juste plus facile à lire.
+
+Le paramètre de dispersion
+
+Dispersion parameter = 0,48 : il mesure à quel point les comptages sont « irréguliers » par rapport à ce qu'on attendrait d'un hasard simple. Plus cette valeur est petite, plus les données sont irrégulières, avec beaucoup de zéros et quelques très gros chiffres. 0,48 est une valeur basse : vos comptages sont très variables, ce qui justifie le choix de nbinom2.
+
+Les indicateurs de qualité
+
+AIC, BIC, logLik, -2*log(L) : ces chiffres n'ont pas de sens seuls. Ils servent uniquement à comparer des modèles entre eux (plus c'est bas, mieux le modèle s'ajuste, à complexité égale).
+
+df.resid = 5045 : le nombre d'observations moins le nombre de paramètres estimés. Rien à interpréter.
+
+En une phrase
+
+Les bruches varient énormément d'une parcelle à l'autre (niveaux et tendances) et d'une année à l'autre (bonnes et mauvaises années communes), et à côté de cela, la tendance moyenne de +1,6 %/an est trop petite et trop incertaine pour être distinguée de zéro.
 
 ## 3.2. Buprestes
 
 ```{r}
-mod <- glmmTMB(Buprestes ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Buprestes ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # 87% sites avec zéro
 
+modz <- glmmTMB(Buprestes ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year,ziformula = ~1)
+
+sim_res_zi <- simulateResiduals(modz)
+testZeroInflation(sim_res_zi)
+AIC(mod,modz) #mod sans zi meilleur
+
 summary(mod)
 Anova(mod)
-r2(mod)
 ```
-
 ns
 
 ## 3.3. Cantharides
 
 ```{r}
-mod1 <- glmmTMB(Cantharides ~ annee + (1 | id_parcelle),family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Cantharides ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # 40% sites avec zéro
 
-
 summary(mod)
-r2(mod)
+Anova(mod)
 ```
-
-ns ns dispersion
+ns
 
 ## 3.4. Carabiques
 
 ```{r}
-mod <- glmmTMB(Carabiques ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Carabiques ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
-sim_res <- simulateResiduals(mod1, n = 1000)
+sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # 67% sites avec zéro
 
+modz <- glmmTMB(Carabiques ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year,ziformula = ~1)
+
+sim_res_zi <- simulateResiduals(modz)
+testZeroInflation(sim_res_zi)
+AIC(mod,modz) #mod sans zi meilleur
+
 summary(mod)
+r2(mod)
+Anova(mod)
 r2(mod)
 ```
 
--0.03 \*\*\* ns dispersion annee
+-0.042 *
 
 ## 3.5. Charançons
 
 ```{r}
-mod <- glmmTMB(Charançons ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Charançons ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -380,20 +229,24 @@ testDispersion(sim_res)
 testZeroInflation(sim_res) # 6% sites avec zéro
 
 summary(mod)
-r2(mod)
 ```
-
--0.015 \*\*\* 0.04 \*\*\* dispersion annee
+ns
 
 ## 3.6. Chrysomèles
 
 ```{r}
-mod <- glmmTMB(Chrysomèles ~ annee + (1 | id_parcelle), data = coleo_year,family=nbinom2)
+mod <- glmmTMB(Chrysomèles ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
+
+modz <- glmmTMB(Chrysomèles ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year,ziformula = ~1)
+
+sim_res_zi <- simulateResiduals(modz)
+testZeroInflation(sim_res_zi)
+AIC(mod,modz) #mod sans zi meilleur
 
 summary(mod)
 r2(mod)
@@ -434,7 +287,7 @@ ns
 ## 3.8. Divers
 
 ```{r}
-mod <- glmmTMB(Divers ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Divers ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -450,7 +303,7 @@ ns
 ## 3.9. Staphylins
 
 ```{r}
-mod <- glmmTMB(Staphylins ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Staphylins ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -458,15 +311,13 @@ testDispersion(sim_res)
 testZeroInflation(sim_res) # 58% sites avec zéro
 
 summary(mod)
-Anova(mod)
 ```
-
-ns 0.0393 \*\* disp
+ns
 
 ## 3.10. Elatéridés
 
 ```{r}
-mod <- glmmTMB(Elatéridés ~ annee + (1 | id_parcelle), dispformula = ~ annee,family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Elatéridés ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -475,13 +326,12 @@ testZeroInflation(sim_res) # 43% sites avec zéro
 
 summary(mod)
 ```
-
-ns 0.0445 \*\*\* dispersion annee
+ns
 
 ## 3.11. Longicornes
 
 ```{r}
-mod <- glmmTMB(Longicornes ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Longicornes ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -489,15 +339,15 @@ testDispersion(sim_res)
 testZeroInflation(sim_res) # 78% sites avec zéro
 
 summary(mod)
+Anova(mod)
 r2(mod)
 ```
-
-0.054 \*\*\* 0.064 \*\* dispersion annee
+0.07 ***
 
 ## 3.12. Malachites
 
 ```{r}
-mod <- glmmTMB(Malachites ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Malachites ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -505,15 +355,15 @@ testDispersion(sim_res)
 testZeroInflation(sim_res) # 42% sites avec zéro
 
 summary(mod)
+Anova(mod)
 r2(mod)
 ```
-
-0.033 \*\*\* 0.0351 \*\* disp annee
+0.07 trend
 
 ## 3.13. Mordelles
 
 ```{r}
-mod <- glmmTMB(Mordelles ~ annee + (1 | id_parcelle),family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Mordelles ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -521,15 +371,13 @@ testDispersion(sim_res)
 testZeroInflation(sim_res) # 69% sites avec zéro
 
 summary(mod)
-r2(mod)
 ```
-
-0.023 \*\* 0.051 \*\* dispersion annee
+ns
 
 ## 3.14. Oedémérides
 
 ```{r}
-mod <- glmmTMB(Oedémérides ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Oedémérides ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -537,32 +385,29 @@ testDispersion(sim_res)
 testZeroInflation(sim_res) # 38% sites avec zéro
 
 summary(mod)
-r2(mod)
 ```
-
-0.01 \*
+ns
 
 ## 3.15. Divers petits
 
 ```{r}
-mod <- glmmTMB(coleo_year$"Divers..Petits.coléoptères.avec.antennes.en.massues" ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(coleo_year$"Divers..Petits.coléoptères.avec.antennes.en.massues" ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # 50% sites avec zéro
-overdisp_fun(mod)
 
 summary(mod)
+Anova(mod)
 r2(mod)
 ```
-
-0.017 \*\*\* 0.112 \*\*\*
+0.25 ***
 
 ## 3.16. Abundance
 
 ```{r}
-mod <- glmmTMB(ab_tot ~ annee +  (1 | id_parcelle),  data = coleo_year,family=nbinom2)
+mod <- glmmTMB(ab_tot ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -571,11 +416,10 @@ testZeroInflation(sim_res)
 
 summary(mod)
 ```
-
-ns 0.034 \*\*\* annee disp
-
+ns
 
 ## 3.16. Graph des moyennes
+
 ```{r}
 coleo_year <- coleo_year |> 
   filter(annee>2012&annee<2025)
@@ -699,8 +543,9 @@ theme(axis.title = element_text(size = 18),
 
 ```
 
-
 # 5. Per crop type
+
+A REFAIRE AVEC LE MODELE QUI PREND EN COMPTE LES AUTRES EFFETS ALEATOIRES
 
 ```{r}
 coleo_annual <- coleo_year %>% 
@@ -717,7 +562,7 @@ coleo_vineyard <- coleo_year %>%
 ### 5.1.1. Bruches
 
 ```{r}
-mod <- glmmTMB(Bruches ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Bruches ~  annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -733,7 +578,7 @@ Anova(mod)
 ### 5.1.2. Buprestes
 
 ```{r}
-mod <- glmmTMB(Buprestes ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Buprestes ~  annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -749,7 +594,7 @@ ns
 ### 5.1.3. Cantharides
 
 ```{r}
-mod <- glmmTMB(Cantharides ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Cantharides ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -765,7 +610,7 @@ ns
 ### 5.1.4. Carabiques
 
 ```{r}
-mod <- glmmTMB(Carabiques ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Carabiques ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -781,14 +626,14 @@ Anova(mod)
 ### 5.1.5. Charançons
 
 ```{r}
-mod <- glmmTMB(Charançons ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Charançons ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # excès de zéros, on passe à un modèle zéro enflé
 
-mod2 <- glmmTMB(Charançons ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_annual)
+mod2 <- glmmTMB(Charançons ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -804,14 +649,14 @@ ns
 ### 5.1.6. Chrysomèles
 
 ```{r}
-mod <- glmmTMB(Chrysomèles ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Chrysomèles ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res) # trop de zéros
 
-mod2 <- glmmTMB(Chrysomèles ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_annual)
+mod2 <- glmmTMB(Chrysomèles ~annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, ziformula = ~1, data = coleo_annual)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -827,7 +672,7 @@ ns
 ### 5.1.7. Coccinelles
 
 ```{r}
-mod <- glmmTMB(Coccinelles ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Coccinelles ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -843,7 +688,7 @@ ns
 ### 5.1.8. Divers
 
 ```{r}
-mod <- glmmTMB(Divers ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Divers ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -859,7 +704,7 @@ ns
 ### 5.1.9. Staphylins
 
 ```{r}
-mod <- glmmTMB(Staphylins ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Staphylins ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -875,7 +720,7 @@ ns
 ### 5.1.10. Elatéridés
 
 ```{r}
-mod <- glmmTMB(Elatéridés ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Elatéridés ~  annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -891,7 +736,7 @@ ns
 ### 5.1.11. Longicornes
 
 ```{r}
-mod <- glmmTMB(Longicornes ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Longicornes ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -907,7 +752,7 @@ Anova(mod)
 ### 5.1.12. Malachites
 
 ```{r}
-mod <- glmmTMB(Malachites ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Malachites ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -923,7 +768,7 @@ Anova(mod)
 ### 5.1.13. Mordelles
 
 ```{r}
-mod <- glmmTMB(Mordelles ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Mordelles ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -939,7 +784,7 @@ Anova(mod)
 ### 5.1.14. Oedémérides
 
 ```{r}
-mod <- glmmTMB(Oedémérides ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(Oedémérides ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -955,7 +800,7 @@ Anova(mod)
 ### 5.1.15. Divers petits
 
 ```{r}
-mod <- glmmTMB(coleo_annual$"Divers..Petits.coléoptères.avec.antennes.en.massues" ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(coleo_annual$"Divers..Petits.coléoptères.avec.antennes.en.massues" ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_annual)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1010,7 +855,7 @@ Anova(mod)
 ### 5.2.1. Bruches
 
 ```{r}
-mod <- glmmTMB(Bruches ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Bruches ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1026,7 +871,7 @@ ns
 ### 5.2.2. Buprestes
 
 ```{r}
-mod <- glmmTMB(Buprestes ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Buprestes ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1042,7 +887,7 @@ ns
 ### 5.2.3. Cantharides
 
 ```{r}
-mod <- glmmTMB(Cantharides ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Cantharides ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1059,7 +904,7 @@ ns
 ### 5.2.4. Carabiques
 
 ```{r}
-mod <- glmmTMB(Carabiques ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Carabiques ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1075,7 +920,7 @@ ns
 ### 5.2.5. Charançons
 
 ```{r}
-mod <- glmmTMB(Charançons ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Charançons ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 
 sim_res <- simulateResiduals(mod, n = 1000)
@@ -1092,7 +937,7 @@ Anova(mod)
 ### 5.2.6. Chrysomèles
 
 ```{r}
-mod <- glmmTMB(Chrysomèles ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Chrysomèles ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1108,7 +953,7 @@ Anova(mod)
 ### 5.2.7. Coccinelles
 
 ```{r}
-mod <- glmmTMB(Coccinelles ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Coccinelles ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1124,7 +969,7 @@ ns
 ### 5.2.8. Divers
 
 ```{r}
-mod <- glmmTMB(Divers ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Divers ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1140,7 +985,7 @@ ns annee
 ### 5.2.9. Staphylins
 
 ```{r}
-mod <- glmmTMB(Staphylins ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Staphylins ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1156,7 +1001,7 @@ ns
 ### 5.2.10. Elatéridés
 
 ```{r}
-mod <- glmmTMB(Elatéridés ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Elatéridés ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1172,7 +1017,7 @@ ns
 ### 5.2.11. Longicornes
 
 ```{r}
-mod <- glmmTMB(Longicornes ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Longicornes ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1188,7 +1033,7 @@ ns
 ### 5.2.12. Malachites
 
 ```{r}
-mod <- glmmTMB(Malachites ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Malachites ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1204,7 +1049,7 @@ ns
 ### 5.2.13. Mordelles
 
 ```{r}
-mod <- glmmTMB(Mordelles ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Mordelles ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1220,7 +1065,7 @@ ns
 ### 5.2.14. Oedémérides
 
 ```{r}
-mod <- glmmTMB(Oedémérides ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(Oedémérides ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1236,7 +1081,7 @@ ns
 ### 5.2.15. Divers petits
 
 ```{r}
-mod <- glmmTMB(coleo_vineyard$"Divers..Petits.coléoptères.avec.antennes.en.massues" ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(coleo_vineyard$"Divers..Petits.coléoptères.avec.antennes.en.massues" ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1283,7 +1128,7 @@ Anova(mod)
 ## 6.1. Predators
 
 ```{r}
-mod <- glmmTMB(predat ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(predat ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1297,7 +1142,7 @@ r2(mod)
 0.01 *0.027* \*\* dispersion annee
 
 ```{r}
-mod <- glmmTMB(not_predator ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(not_predator ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1317,7 +1162,7 @@ Anova(mod)
 ns
 
 ```{r}
-mod <- glmmTMB(mixed_pred ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(mixed_pred ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1339,7 +1184,7 @@ Anova(mod)
 ## 6.2. Pests
 
 ```{r}
-mod <- glmmTMB(mostly_pest ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(mostly_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1353,7 +1198,7 @@ r2(mod)
 ns *0.027* \*\* disp annee
 
 ```{r}
-mod <- glmmTMB(mostly_not_pest ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(mostly_not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1373,7 +1218,7 @@ Anova(mod)
 0.01 \*
 
 ```{r}
-mod <- glmmTMB(not_pest ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1409,7 +1254,7 @@ r2(mod)
 0.02 ***0.044*** disp annee
 
 ```{r}
-mod <- glmmTMB(not_flovis ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(not_flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1423,7 +1268,7 @@ Anova(mod)
 -0.01 \*\*\*
 
 ```{r}
-mod <- glmmTMB(mixed_flovis~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
+mod <- glmmTMB(mixed_flovis~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1449,7 +1294,7 @@ Anova(mod)
 ### 7.1.1. Predators
 
 ```{r}
-mod <- glmmTMB(predat ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(predat ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1463,7 +1308,7 @@ Anova(mod)
 0.017 \*\*
 
 ```{r}
-mod <- glmmTMB(not_predator ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(not_predator ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1483,7 +1328,7 @@ Anova(mod)
 0.01 \*\*
 
 ```{r}
-mod <- glmmTMB(mixed_pred ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(mixed_pred ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1505,7 +1350,7 @@ Anova(mod)
 ### 7.1.2. Pests
 
 ```{r}
-mod <- glmmTMB(mostly_pest ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(mostly_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1525,7 +1370,7 @@ Anova(mod)
 0.01 \*\*
 
 ```{r}
-mod <- glmmTMB(mostly_not_pest ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(mostly_not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1545,7 +1390,7 @@ Anova(mod)
 0.02 \*\*
 
 ```{r}
-mod <- glmmTMB(not_pest ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1567,7 +1412,7 @@ ns
 ### 7.1.3. Flower visitors
 
 ```{r}
-mod <- glmmTMB(flovis ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1587,7 +1432,7 @@ Anova(mod)
 0.04 \*\*\*
 
 ```{r}
-mod <- glmmTMB(not_flovis ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(not_flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1601,7 +1446,7 @@ Anova(mod)
 ns
 
 ```{r}
-mod <- glmmTMB(mixed_flovis~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_annual)
+mod <- glmmTMB(mixed_flovis~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1625,7 +1470,7 @@ Anova(mod)
 ### 7.2.1. Predators
 
 ```{r}
-mod <- glmmTMB(predat ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(predat ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1639,7 +1484,7 @@ Anova(mod)
 ns
 
 ```{r}
-mod <- glmmTMB(not_predator ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(not_predator ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1653,7 +1498,7 @@ Anova(mod)
 -0.03 \*\*\*
 
 ```{r}
-mod <- glmmTMB(mixed_pred ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(mixed_pred ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1669,7 +1514,7 @@ ns
 ### 7.2.2. Pests
 
 ```{r}
-mod <- glmmTMB(mostly_pest ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(mostly_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1683,7 +1528,7 @@ Anova(mod)
 -0.04 \*\*\*
 
 ```{r}
-mod <- glmmTMB(mostly_not_pest ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(mostly_not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1697,7 +1542,7 @@ Anova(mod)
 ns
 
 ```{r}
-mod <- glmmTMB(not_pest ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1713,7 +1558,7 @@ ns
 ### 7.2.3. Flower visitors
 
 ```{r}
-mod <- glmmTMB(flovis ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1727,7 +1572,7 @@ Anova(mod)
 ns
 
 ```{r}
-mod <- glmmTMB(not_flovis ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(not_flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -1741,7 +1586,7 @@ Anova(mod)
 -0.04 \*\*\*
 
 ```{r}
-mod <- glmmTMB(mixed_flovis~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_vineyard)
+mod <- glmmTMB(mixed_flovis~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_vineyard)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)

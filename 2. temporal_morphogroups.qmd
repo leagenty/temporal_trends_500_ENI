@@ -20,6 +20,7 @@ library(DHARMa)
 library(glmmTMB)
 library(car)
 library(lattice)
+library(emmeans)
 library(performance)  
 select <- dplyr::select
 ```
@@ -304,6 +305,8 @@ coleo_year$annee <- coleo_year$annee - mean(coleo_year$annee)
 
 ## 3.1. Bruches
 
+mod \<- gam(Bruches \~ annee+s(id_parcelle, bs = "re"),data=datatot_final,select=T, na.action="na.fail") summary(mod\$gam) par(mfrow = c(2, 2)) gam.check(mod)
+
 ```{r}
 mod <- glmmTMB(Bruches ~ annee + (1 | id_parcelle), family = nbinom2, data = coleo_year)
 
@@ -318,6 +321,66 @@ r2(mod)
 ```
 
 effet pos annee 0.03 \*\*\* disp annee 0.047 \*\*\*
+
+```{r}
+library(glmmTMB); library(DHARMa); library(emmeans)
+
+coleo_year$annee_c <- coleo_year$annee - mean(coleo_year$annee)
+coleo_year$annee_f <- factor(coleo_year$annee)
+
+# équilibre du plan
+table(coleo_year$annee)                       # nb de parcelles par année
+table(table(coleo_year$id_parcelle))          # nb d'années par parcelle
+
+m0 <- glmmTMB(Bruches ~ annee_c + (1 | id_parcelle),
+              family = nbinom2, data = coleo_year)
+m1 <- glmmTMB(Bruches ~ annee_c + (1 | id_parcelle) + (0 + annee_c | id_parcelle),
+              family = nbinom2, data = coleo_year)   # pente aléatoire
+m2 <- glmmTMB(Bruches ~ annee_c + I(annee_c^2) + (1 | id_parcelle),
+              family = nbinom2, data = coleo_year)   # forme en cloche
+m3 <- glmmTMB(Bruches ~ annee_f + (1 | id_parcelle),
+              family = nbinom2, data = coleo_year)   # année libre
+
+AIC(m0, m1, m2, m3)
+summary(m0)
+summary(m1)   # la pente reste-t-elle significative ?
+
+# estimations par année vs données brutes
+em <- emmeans(m3, ~ annee_f, type = "response")
+plot(em)
+
+# résidus par année + autocorrélation
+res <- simulateResiduals(m2)
+plotResiduals(res, coleo_year$annee_f)
+testTemporalAutocorrelation(recalculateResiduals(res, group = coleo_year$annee),
+                            time = sort(unique(coleo_year$annee)))
+```
+
+```{r}
+m4 <- glmmTMB(Bruches ~ annee_c + (1 | id_parcelle) + (0 + annee_c | id_parcelle)
+                        + (1 | annee_f),
+              family = nbinom2, data = coleo_year)
+
+# variante avec corrélation intercept-pente par parcelle
+m4b <- glmmTMB(Bruches ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f),
+               family = nbinom2, data = coleo_year)
+
+# année libre + pentes aléatoires, pour tracer la trajectoire
+m5 <- glmmTMB(Bruches ~ annee_f + (1 | id_parcelle) + (0 + annee_c | id_parcelle),
+              family = nbinom2, data = coleo_year)
+
+AIC(m1, m3, m4, m4b, m5)
+summary(m4b)
+
+# trajectoire estimée, à comparer aux moyennes brutes
+plot(emmeans(m5, ~ annee_f, type = "response"))
+
+m4bq <- glmmTMB(Bruches ~ annee_c + I(annee_c^2) + (1 + annee_c | id_parcelle) + (1 | annee_f),
+                family = nbinom2, data = coleo_year)
+
+anova(m4b, m4bq)
+summary(m4bq)
+```
 
 ## 3.2. Buprestes
 
@@ -574,8 +637,8 @@ summary(mod)
 
 ns 0.034 \*\*\* annee disp
 
-
 ## 3.16. Graph des moyennes
+
 ```{r}
 coleo_year <- coleo_year |> 
   filter(annee>2012&annee<2025)
@@ -698,7 +761,6 @@ theme(axis.title = element_text(size = 18),
       axis.text  = element_text(size = 15))
 
 ```
-
 
 # 5. Per crop type
 
