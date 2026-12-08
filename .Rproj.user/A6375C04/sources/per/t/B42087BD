@@ -1,0 +1,32 @@
+{
+    "id": "B42087BD",
+    "path": "~/GitHub/temporal_trends_500_ENI/4. traits_per_morphogroups.qmd",
+    "project_path": "4. traits_per_morphogroups.qmd",
+    "type": "quarto_markdown",
+    "hash": "569932820",
+    "contents": "",
+    "dirty": false,
+    "created": 1796721119767.0,
+    "source_on_save": false,
+    "relative_order": 5,
+    "properties": {
+        "rmdVisualMode": "false",
+        "rmdVisualWrapConfigured": "true",
+        "chunk_output_type": "console",
+        "source_window_id": "",
+        "Source": "Source",
+        "docOutlineVisible": "1",
+        "rmdVisualCollapsedChunks": "",
+        "rmdVisualModeLocation": "119:0",
+        "cursorPosition": "233,0",
+        "scrollLine": "226"
+    },
+    "folds": "",
+    "lastKnownWriteTime": 1796721145,
+    "encoding": "UTF-8",
+    "collab_server": "",
+    "source_window": "",
+    "last_content_update": 1796721145679,
+    "read_only": false,
+    "read_only_alternatives": []
+}

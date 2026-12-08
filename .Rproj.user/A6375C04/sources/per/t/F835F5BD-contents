@@ -249,10 +249,9 @@ testZeroInflation(sim_res_zi)
 AIC(mod,modz) #mod sans zi meilleur
 
 summary(mod)
-r2(mod)
 ```
 
--0.01 \*\* 0.412 0.002
+ns
 
 ```{r}
 ggplot(coleo_year, aes(x = factor(annee), y = log1p(Chrysomèles))) +
@@ -271,7 +270,7 @@ ggplot(coleo_year, aes(x = factor(annee), y = log1p(Chrysomèles))) +
 ## 3.7. Coccinelles
 
 ```{r}
-mod <- glmmTMB(Coccinelles ~ annee + (1 | id_parcelle),  family = nbinom2, data = coleo_year)
+mod <- glmmTMB(Coccinelles ~  annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
@@ -281,7 +280,6 @@ testZeroInflation(sim_res) # 18% sites avec zéro
 summary(mod)
 Anova(mod)
 ```
-
 ns
 
 ## 3.8. Divers
@@ -358,7 +356,7 @@ summary(mod)
 Anova(mod)
 r2(mod)
 ```
-0.07 trend
+0.04 trend
 
 ## 3.13. Mordelles
 
@@ -1127,6 +1125,7 @@ Anova(mod)
 
 ## 6.1. Predators
 
+
 ```{r}
 mod <- glmmTMB(predat ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
@@ -1136,11 +1135,8 @@ testDispersion(sim_res)
 testZeroInflation(sim_res)
 
 summary(mod)
-r2(mod)
 ```
-
-0.01 *0.027* \*\* dispersion annee
-
+ns
 ```{r}
 mod <- glmmTMB(not_predator ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
@@ -1156,9 +1152,7 @@ testZeroInflation(sim_res_zi)
 AIC(mod,mod2) #keep mod
 
 summary(mod)
-Anova(mod)
 ```
-
 ns
 
 ```{r}
@@ -1178,8 +1172,8 @@ AIC(mod,mod2) #keep mod
 summary(mod)
 Anova(mod)
 ```
+ns
 
--0.011 \*\*
 
 ## 6.2. Pests
 
@@ -1191,11 +1185,16 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
 
-summary(mod)
-r2(mod)
-```
+mod2 <- glmmTMB(mostly_pest ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_year)
 
-ns *0.027* \*\* disp annee
+sim_res_zi <- simulateResiduals(mod2)
+testZeroInflation(sim_res_zi)
+AIC(mod,mod2) #keep mod
+
+summary(mod)
+Anova(mod)
+```
+ns
 
 ```{r}
 mod <- glmmTMB(mostly_not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1214,8 +1213,7 @@ AIC(mod,mod2) #keep mod
 summary(mod)
 Anova(mod)
 ```
-
-0.01 \*
+ns
 
 ```{r}
 mod <- glmmTMB(not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1238,20 +1236,23 @@ Anova(mod)
 ns
 
 ## 6.3. Flower visitors
-
 ```{r}
-mod <- glmmTMB(flovis ~ annee + (1 | id_parcelle),  family = nbinom2, data = coleo_year)
+mod <- glmmTMB(flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
 
 sim_res <- simulateResiduals(mod, n = 1000)
 plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
 
-summary(mod)
-r2(mod)
-```
+mod2 <- glmmTMB(flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, ziformula = ~1,data = coleo_year) 
 
-0.02 ***0.044*** disp annee
+sim_res_zi <- simulateResiduals(mod2)
+testZeroInflation(sim_res_zi)
+AIC(mod,mod2) #keep mod
+
+summary(mod)
+```
+ns
 
 ```{r}
 mod <- glmmTMB(not_flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1262,10 +1263,8 @@ testDispersion(sim_res)
 testZeroInflation(sim_res)
 
 summary(mod)
-Anova(mod)
 ```
-
--0.01 \*\*\*
+-0.01 trend
 
 ```{r}
 mod <- glmmTMB(mixed_flovis~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1282,10 +1281,8 @@ testZeroInflation(sim_res_zi)
 AIC(mod,mod2) #keep mod
 
 summary(mod)
-Anova(mod)
 ```
-
--0.011 \*
+ns
 
 # 7. Temporal trends of traits per crop type
 
@@ -1302,10 +1299,8 @@ testDispersion(sim_res)
 testZeroInflation(sim_res)
 
 summary(mod)
-Anova(mod)
 ```
-
-0.017 \*\*
+ns
 
 ```{r}
 mod <- glmmTMB(not_predator ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1315,17 +1310,15 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
 
-mod2 <- glmmTMB(not_predator ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_annual)
+mod2 <- glmmTMB(not_predator ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_year)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
 AIC(mod,mod2) #keep mod
 
 summary(mod)
-Anova(mod)
 ```
-
-0.01 \*\*
+ns
 
 ```{r}
 mod <- glmmTMB(mixed_pred ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1335,7 +1328,7 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
 
-mod2 <- glmmTMB(mixed_pred ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_annual)
+mod2 <- glmmTMB(mixed_pred ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_year)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -1344,8 +1337,7 @@ AIC(mod,mod2) #keep mod
 summary(mod)
 Anova(mod)
 ```
-
--0.015 \*\*
+ns
 
 ### 7.1.2. Pests
 
@@ -1357,7 +1349,7 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
 
-mod2 <- glmmTMB(mostly_pest ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_annual)
+mod2 <- glmmTMB(mostly_pest ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_year)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -1366,8 +1358,7 @@ AIC(mod,mod2) #keep mod
 summary(mod)
 Anova(mod)
 ```
-
-0.01 \*\*
+ns
 
 ```{r}
 mod <- glmmTMB(mostly_not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1377,7 +1368,7 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
 
-mod2 <- glmmTMB(mostly_not_pest ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_annual)
+mod2 <- glmmTMB(mostly_not_pest ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_year)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -1386,8 +1377,7 @@ AIC(mod,mod2) #keep mod
 summary(mod)
 Anova(mod)
 ```
-
-0.02 \*\*
+ns
 
 ```{r}
 mod <- glmmTMB(not_pest ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1397,7 +1387,7 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
 
-mod2 <- glmmTMB(not_pest ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_annual)
+mod2 <- glmmTMB(not_pest ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_year)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
@@ -1419,17 +1409,15 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
 
-mod2 <- glmmTMB(flovis ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_annual)
+mod2 <- glmmTMB(flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, ziformula = ~1,data = coleo_year) 
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
 AIC(mod,mod2) #keep mod
 
 summary(mod)
-Anova(mod)
 ```
-
-0.04 \*\*\*
+ns
 
 ```{r}
 mod <- glmmTMB(not_flovis ~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1440,10 +1428,8 @@ testDispersion(sim_res)
 testZeroInflation(sim_res)
 
 summary(mod)
-Anova(mod)
 ```
-
-ns
+-0.01 trend
 
 ```{r}
 mod <- glmmTMB(mixed_flovis~ annee_c + (1 + annee_c | id_parcelle) + (1 | annee_f), family = nbinom2, data = coleo_year)
@@ -1453,17 +1439,15 @@ plot(sim_res)
 testDispersion(sim_res)
 testZeroInflation(sim_res)
 
-mod2 <- glmmTMB(mixed_flovis ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_annual)
+mod2 <- glmmTMB(mixed_flovis ~ annee + (1 | id_parcelle), family = nbinom2, ziformula = ~1, data = coleo_year)
 
 sim_res_zi <- simulateResiduals(mod2)
 testZeroInflation(sim_res_zi)
 AIC(mod,mod2) #keep mod
 
 summary(mod)
-Anova(mod)
 ```
-
--0.013 \*
+ns
 
 ## 7.2. Vineyards
 

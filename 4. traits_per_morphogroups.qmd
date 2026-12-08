@@ -376,6 +376,7 @@ morphog_ab_tr <- morphog_flovis %>%
 ```
 
 # 7. Most abundant species in each morphogroup
+
 ```{r}
 ordre_morphog <- c(
   "Jewel_beetles",
@@ -426,5 +427,3 @@ ab_sp_scale <- ab_coleo_sp |>
 
 #write.csv(ab_sp_scale,"4.traits_per_morphogroups/output/ab_sp_scale.csv")
 ```
-
-
